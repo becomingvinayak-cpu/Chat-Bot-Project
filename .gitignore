@@ -1,4 +1,27 @@
+
+
+# Python virtual environments
 venv/
+.venv/
+
+# Environment variables and secrets
 .env
-_pycache_/
-*.pyc 
+.env.*
+!.env.example
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# SQLite database files
+*.db
+*.sqlite
+*.sqlite3
+
+# User-uploaded files
+Backend/uploads/
+
+# Editor and operating system files
+.vscode/
+.DS_Store
+Thumbs.db
