@@ -170,3 +170,28 @@ def delete_conversation(conversation_id, user_id):
 
     finally:
         connection.close()
+
+
+# Find user by email
+def get_user_by_email(email):
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT id, username, email, password_hash, profile_picture_path, created_at
+            FROM users 
+            WHERE email = ?
+            """,
+            (email,)
+        )
+
+        user = cursor.fetchone()
+
+        return user
+
+    finally:
+        connection.close()
