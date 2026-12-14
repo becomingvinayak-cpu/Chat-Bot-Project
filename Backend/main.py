@@ -1,14 +1,20 @@
+import sqlite3
 
-from fastapi import FastAPI
-from fastapi import FastAPI, HTTPException
-from fastapi import Request
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
+
+from pydantic import BaseModel, Field, field_validator, EmailStr
+
 from ai import ask_gemini
-from pydantic import BaseModel, Field, field_validator
-from fastapi.middleware.cors import CORSMiddleware
+
+from security import hash_password
+
+from database.operations import create_user, get_user_by_email
 
 Conversations = {}
 
@@ -25,6 +31,106 @@ app.add_middleware(
      allow_headers=["*"],
 )
 
+
+# // Registration Request Model
+
+class RegisterRequest(BaseModel):
+
+    username: str = Field(min_length = 1, max_length = 50)
+    email: EmailStr
+    password: str = Field(min_length = 8, max_length = 128)
+
+    @field_validator("username")
+    @classmethod
+
+    def validate_username(cls, value):
+
+        value = value.strip()
+
+        if not value:
+            raise ValueError("Username cannot be empty.")
+
+        return value
+
+
+    @field_validator("email")
+    @classmethod
+
+    def normalize_email(cls, value):
+
+        return str(value).lower()
+
+
+    @field_validator("password")
+    @classmethod
+
+    def validate_password(cls, value):
+
+        if not value.strip():
+            raise ValueError("Password cannot be empty.")
+
+        return value
+
+
+# Registration Response Model
+
+class RegisterResponse(BaseModel):
+
+    user_id: int
+    username: str
+    email: str
+    status: str
+
+
+@app.post(
+    "/register",
+    response_model= RegisterResponse,
+     status_code = status.HTTP_201_CREATED
+    )
+
+def register(request: RegisterRequest):
+
+    # Check whether the email already exists
+    
+    existing_user =  get_user_by_email(request.email)
+
+    if existing_user:
+        raise HTTPException(
+            status_code = 409,
+            detail = "An account with this email already exists."
+        )
+
+
+    # Hash the Password
+
+    password_hash = hash_password(request.password)
+
+
+    # Save the new user
+
+    try:
+        user_id = create_user(
+            username = request.username,
+            email = request.email,
+            password_hash = password_hash
+        )
+
+    except sqlite3.IntegrityError:
+        raise HTTPException(
+            status_code = 409,
+            detail = "An account with this email already exists."
+        )
+
+
+    # Return the response
+
+    return{
+        "user_id": user_id,
+        "username": request.username,
+        "email": request.email,
+        "status": "Registration successful"
+    }
+    
 # Ping Flooding Prevention
 
 limiter = Limiter(key_func = get_remote_address)
