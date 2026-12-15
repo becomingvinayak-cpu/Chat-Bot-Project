@@ -3,6 +3,9 @@
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError, InvalidHashError
 
+import secrets
+import hashlib
+
 # Configure Argon2id password hashing
 password_hasher = PasswordHasher(
     type=Type.ID
@@ -21,3 +24,17 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
     except (VerificationError, InvalidHashError):
         return False
+
+
+# Generate a secure session token
+def generate_session_token() -> str:
+
+    return secrets.token_urlsafe(32)
+
+
+# Hash a token using SHA-256 
+def hash_session_token(token: str) -> str:
+
+    return hashlib.sha256(
+        token.encode('utf-8')
+    ).hexdigest()

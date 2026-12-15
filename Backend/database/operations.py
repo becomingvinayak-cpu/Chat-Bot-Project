@@ -206,7 +206,7 @@ def create_session(user_id, token_hash, expires_at):
         cursor =connection.cursor()
 
         cursor.execute(
-            """"
+            """
             INSERT INTO sessions (user_id, token_hash, expires_at)
             VALUES (?, ?, ?)
             """,
@@ -247,17 +247,16 @@ def get_session_by_token_hash(token_hash):
 
 
 # Delete Authentication Session
-def delete_session(token_hash):
-
+def delete_session(token_hash: str) -> bool:
     connection = get_connection()
 
     try:
         cursor = connection.cursor()
 
         cursor.execute(
-            """"
+            """
             DELETE FROM sessions
-            WHERE token-hash = ?
+            WHERE token_hash = ?
             """,
             (token_hash,)
         )
