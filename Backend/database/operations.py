@@ -195,3 +195,76 @@ def get_user_by_email(email):
 
     finally:
         connection.close()
+
+
+# Create authentication session
+def create_session(user_id, token_hash, expires_at):
+
+    connection = get_connection()
+
+    try:
+        cursor =connection.cursor()
+
+        cursor.execute(
+            """"
+            INSERT INTO sessions (user_id, token_hash, expires_at)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, token_hash, expires_at)
+        )
+
+        connection.commit()
+
+        return cursor.lastrowid
+
+    finally:
+        connection.close()
+
+
+# Find session using token hash
+def get_session_by_token_hash(token_hash):
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT id, user_id, token_hash, expires_at, created_at
+            FROM sessions
+            WHERE token_hash = ?
+            """,
+            (token_hash,)
+        )
+
+        session = cursor.fetchone()
+
+        return session
+
+    finally:
+        connection.close()
+
+
+# Delete Authentication Session
+def delete_session(token_hash):
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """"
+            DELETE FROM sessions
+            WHERE token-hash = ?
+            """,
+            (token_hash,)
+        )
+
+        connection.commit()
+
+        return cursor.rowcount > 0
+
+    finally:
+        connection.close()
