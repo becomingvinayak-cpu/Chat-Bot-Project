@@ -1,6 +1,6 @@
 import sqlite3
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from slowapi import Limiter
@@ -12,9 +12,11 @@ from pydantic import BaseModel, Field, field_validator, EmailStr
 
 from ai import ask_gemini
 
-from security import hash_password
+from security import (hash_password, verify_password, generate_session_token, hash_session_token)
 
-from database.operations import create_user, get_user_by_email
+from database.operations import (create_user, get_user_by_email, create_session)
+
+from datetime import datetime, timedelta, timezone
 
 Conversations = {}
 
@@ -130,6 +132,29 @@ def register(request: RegisterRequest):
         "email": request.email,
         "status": "Registration successful"
     }
+
+
+# Login Request Model
+
+class LoginRequest(BaseModel):
+
+    email: EmailStr
+    password: str = Field(min_length = 8, max_length = 128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls,value):
+        return str(value).lower()
+
+
+# Login Response Model
+
+class LoginResponse(BaseModel):
+
+    user_id: int
+    username: str
+    email: str
+    status: str
     
 # Ping Flooding Prevention
 
@@ -146,6 +171,88 @@ app.add_exception_handler(
 @limiter.limit("10/minute")
 async def ping(request: Request):
     return  {"status": "alive"}
+
+
+# Login Endpoint
+
+@app.post(
+    "/login",
+    response_model = LoginResponse
+)
+
+@limiter.limit("5/minutes")
+def login(
+    request: Request,
+    credentials: LoginRequest,
+    response: Response
+):
+
+    # 1. Find the registered user by email
+
+    user = get_user_by_email(credentials.email)
+
+    if user is None:
+        raise HTTPException(
+            status_code = 401,
+            detail = "Invalid email or password."
+        )
+
+    # 2. Verify the password
+
+    if not verify_password(
+        credentials.password,
+        user["password_hash"]
+    ):
+        raise HTTPException(
+            status_code = 401,
+            detail = "Invalid email or password."
+        )
+
+    # 3. Generate a session token
+     
+    token = generate_session_token()
+
+    # 4. Hash the token before database storage
+
+    token_hash = hash_session_token(token)
+
+    # 5. Set session expiry to 7 days
+
+    expires_at = (
+        datetime.now(timezone.utc) + timedelta(days = 7)
+    ).isoformat(timespec = "seconds")
+
+    # 6. Save the session
+
+    create_session(
+        user["id"],
+        token_hash,
+        expires_at
+    )
+
+    # 7. Send the original token through an HttpOnly cookie
+
+    response.set_cookie(
+        key = "session_token",
+        value = token,
+        httponly = True,
+        secure = False,
+        samesite = "lax",
+        max_age = 7 * 24 * 60 * 60,
+        path = "/"
+    )
+
+    
+
+    # 8. Return account information
+
+    return {
+        "user_id": user["id"],
+        "username": user["username"],
+        "email": user["email"],
+        "status": "Login Successful"
+    }
+
 
 class ChatRequest(BaseModel):
     conversation_id: str = Field(min_length = 1)
