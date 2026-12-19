@@ -267,3 +267,25 @@ def delete_session(token_hash: str) -> bool:
 
     finally:
         connection.close()
+
+
+# Find user by id
+def get_user_by_id(user_id: int):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT id, username, email, profile_picture_path, created_at
+            FROM users
+            WHERE id = ?
+            """,
+            (user_id,)
+        )
+
+        return cursor.fetchone()
+
+    finally:
+        connection.close()
