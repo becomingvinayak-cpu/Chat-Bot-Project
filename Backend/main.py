@@ -14,13 +14,17 @@ from ai import ask_gemini
 
 from security import (hash_password, verify_password, generate_session_token, hash_session_token)
 
-from database.operations import (create_user, get_user_by_email, create_session, get_session_by_token_hash, delete_session, get_user_by_id)
+from database.operations import (
+    create_user, get_user_by_email, create_session, get_session_by_token_hash, delete_session, get_user_by_id,
+    create_conversation, save_message, get_message, get_conversations, delete_conversation, get_conversation_by_id
+    )
 
 from datetime import datetime, timedelta, timezone
 
-Conversations = {}
 
 app = FastAPI()
+
+Conversations = {}
 
 app.add_middleware(
      CORSMiddleware,
@@ -321,9 +325,9 @@ def get_my_profile(
     }
 
 class ChatRequest(BaseModel):
-    conversation_id: str = Field(min_length = 1)
+    conversation_id: int
+    
     message: str = Field(min_length=2, max_length = 2000)
-    username: str = Field(min_length = 1, max_length = 50)
 
     @field_validator("message")
     @classmethod
@@ -388,4 +392,54 @@ def chat(request: ChatRequest):
     return {
         "response": answer,
         "status": "success"
+    }
+
+
+class ConversationCreateRequest(BaseModel):
+
+    title: str = Field(
+        default = "New conversation",
+        min_length = 1,
+        max_length = 100
+    )
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls,value):
+
+        value = value.strip()
+
+        if not value:
+            raise ValueError("Conversation title cannot be empty.")
+
+        return value
+
+
+class ConversationResponse(BaseModel):
+
+    conversation_id: int
+    title: str
+    status: str
+
+
+@app.post(
+    "/conversations",
+    response_model = ConversationResponse,
+    status_code = status.HTTP_201_CREATED
+)
+
+def create_new_conversation(
+    request: ConversationCreateRequest,
+    current_user = Depends(get_current_user)
+):
+
+    conversation_id = create_conversation(
+            user_id = current_user["id"],
+            title = request.title
+    )
+
+    return {
+        "conversation_id": conversation_id,
+        "title": request.title,
+        "status": "Conversation created successfully"
     }

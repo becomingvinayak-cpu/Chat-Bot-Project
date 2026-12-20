@@ -64,6 +64,28 @@ def create_conversation(user_id, title = "New conversation"):
         connection.close()
 
 
+# Find a conversation belonging to a specific user
+def get_conversation_by_id(conversation_id, user_id):
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT id, user_id, title, created_at
+            FROM conversations
+            WHERE id = ? AND user_id = ?
+            """,
+            (conversation_id, user_id)
+        )
+
+        return cursor.fetchone()
+
+    finally:
+        connection.close()
+
 
 def save_message(conversation_id, role, content):
 
