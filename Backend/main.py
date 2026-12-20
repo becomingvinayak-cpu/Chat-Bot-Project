@@ -1,6 +1,6 @@
 import sqlite3
 
-from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi import (FastAPI, HTTPException, Request, Response, Depends, status)
 from fastapi.middleware.cors import CORSMiddleware
 
 from slowapi import Limiter
@@ -14,7 +14,7 @@ from ai import ask_gemini
 
 from security import (hash_password, verify_password, generate_session_token, hash_session_token)
 
-from database.operations import (create_user, get_user_by_email, create_session)
+from database.operations import (create_user, get_user_by_email, create_session, get_session_by_token_hash, delete_session, get_user_by_id)
 
 from datetime import datetime, timedelta, timezone
 
@@ -229,7 +229,7 @@ def login(
         token_hash,
         expires_at
     )
-
+    print("LOGIN SESSION HASH:", token_hash[:12])
     # 7. Send the original token through an HttpOnly cookie
 
     response.set_cookie(
@@ -242,8 +242,6 @@ def login(
         path = "/"
     )
 
-    
-
     # 8. Return account information
 
     return {
@@ -253,6 +251,74 @@ def login(
         "status": "Login Successful"
     }
 
+
+# Authentication Dependency 
+
+def get_current_user(request: Request):
+
+    # 1. Retrieve session token from browser cookie
+
+    token = request.cookies.get("session_token")
+
+    if not token:
+        raise HTTPException(
+            status_code = 401,
+            detail = "Authentication required."
+        )
+
+    # 2. Hash the received token
+
+    token_hash = hash_session_token(token)
+
+    # 3. Find the session in the database
+
+    session = get_session_by_token_hash(token_hash)
+
+    if session is None:
+        raise HTTPException(
+            status_code = 401,
+            detail = "Invalid or expired session."
+        )
+
+    # 4. Check session expiry
+
+    expires_at = datetime.fromisoformat(session["expires_at"])
+
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo = timezone.utc)
+
+    if expires_at <= datetime.now(timezone.utc):
+
+        delete_session(token_hash)
+
+        raise HTTPException(
+            status_code = 401,
+            detail = "Session has expired. Please log in again."
+        )
+
+    # 5. Retrieve the associated user
+
+    user = get_user_by_id(session["user_id"])
+
+    if user is None:
+        raise HTTPException(
+            status_code = 401,
+            detail = "User account not found."
+        )
+
+    return user
+
+@app.get("/me")
+def get_my_profile(
+    current_user = Depends(get_current_user)
+):
+
+    return{
+        "user_id": current_user["id"],
+        "username": current_user["username"],
+        "email": current_user["email"],
+        "status": "Authenticated Successfully"
+    }
 
 class ChatRequest(BaseModel):
     conversation_id: str = Field(min_length = 1)

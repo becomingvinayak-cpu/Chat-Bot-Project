@@ -199,11 +199,10 @@ def get_user_by_email(email):
 
 # Create authentication session
 def create_session(user_id, token_hash, expires_at):
-
     connection = get_connection()
 
     try:
-        cursor =connection.cursor()
+        cursor = connection.cursor()
 
         cursor.execute(
             """
@@ -219,7 +218,6 @@ def create_session(user_id, token_hash, expires_at):
 
     finally:
         connection.close()
-
 
 # Find session using token hash
 def get_session_by_token_hash(token_hash):
@@ -239,7 +237,6 @@ def get_session_by_token_hash(token_hash):
         )
 
         session = cursor.fetchone()
-
         return session
 
     finally:
