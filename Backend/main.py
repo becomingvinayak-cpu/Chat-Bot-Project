@@ -24,7 +24,6 @@ from datetime import datetime, timedelta, timezone
 
 app = FastAPI()
 
-Conversations = {}
 
 app.add_middleware(
      CORSMiddleware,
@@ -325,13 +324,14 @@ def get_my_profile(
     }
 
 class ChatRequest(BaseModel):
-    conversation_id: int
-    
+
+    conversation_id: int = Field(gt = 0)
     message: str = Field(min_length=2, max_length = 2000)
 
     @field_validator("message")
     @classmethod
     def validate_message(cls, value):
+
         value = value.strip()
 
         if not value:
@@ -343,53 +343,75 @@ class ChatResponse(BaseModel):
     response: str
     status: str
 
-@app.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest):
+@app.post("/chat", response_model = ChatResponse)
+def chat(request: ChatRequest, current_user = Depends(get_current_user)):
 
-    # Create conversation if it doesn't exist
-    if request.conversation_id not in Conversations:
-        Conversations[request.conversation_id] = []
+    # 1. Verify conversation ownership
 
-    # Add the NEW user message
-    Conversations[request.conversation_id].append({
+    conversation = get_conversation_by_id(
+        request.conversation_id,
+        current_user["id"]
+    )   
+
+    if conversation is None:
+        raise HTTPException(
+            status_code = 404,
+            detail = "Conversation not found."
+        )
+
+    # 2. Retrieve previous conversation messages
+
+    previous_messages = get_message(request.conversation_id)
+
+    history = [
+        {
+            "role": message["role"],
+            "content": message["content"],
+        }
+        for message in previous_messages
+    ]
+
+    # 3. Add the new user message to the AI context
+
+    history.append({
         "role": "user",
         "content": request.message
     })
 
-    # Get the updated conversation
-    history = Conversations[request.conversation_id]
+    # 4. Generate the AI response
 
-    print("CURRENT HISTORY:", history)
-
-    # Send updated history to Gemini
     try:
-     answer = ask_gemini(history)
+
+        answer = ask_gemini(history)
 
     except Exception as e:
-        print("Gemini Server Error:", e)
 
-    # Remove the unanswered user message
-        history.pop()
+        print("Gemini Server Error:", e)
 
         raise HTTPException(
             status_code = 502,
-            detail = "AI service is temporarily unavailable. Please try again."
+            detail = "AI service is temporarily available. Please try again."
         )
 
+    # 5. Save the user message
 
-    # Store Gemini's response
-    Conversations[request.conversation_id].append({
-        "role": "assistant",
-        "content": answer
-    })
+    save_message(
+        request.conversation_id,
+        "assistant",
+        answer
+    )
 
-    # Limit the conversation history to the last 20 messages
+    # 6. Save the assistant response
 
-    if len(Conversations[request.conversation_id]) > 20:
-        Conversations[request.conversation_id] = Conversations[request.conversation_id][-20:]
+    save_message(
+        request.conversation_id,
+        "assistant",
+        answer
+    )
 
-    # Return response to frontend
-    return {
+    # 7. Return the response
+
+    return{
         "response": answer,
         "status": "success"
     }
